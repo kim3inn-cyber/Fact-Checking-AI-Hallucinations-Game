@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>할루시네이션 탐정 교실</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f0fdfa;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .highlight-wrong {
+            background-color: #fecaca;
+            border-bottom: 2px solid #ef4444;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .highlight-correct {
+            background-color: #bbf7d0;
+            border-bottom: 2px solid #22c55e;
+            font-weight: bold;
+        }
+
+        .word-clickable {
+            cursor: pointer;
+            padding: 2px 4px;
+            border-radius: 4px;
+            transition: background-color 0.2s, transform 0.1s;
+            display: inline-block;
+        }
+
+        .word-clickable:hover {
+            background-color: #e5e7eb;
+            transform: scale(1.05);
+        }
+
+        .selected-word {
+            background-color: #fef08a;
+            font-weight: bold;
+        }
+
+        .badge-shine {
+            position: relative;
+            overflow: hidden;
+        }
+        .badge-shine::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: rgba(255,255,255,0.3);
+            transform: rotate(45deg);
+            animation: shine 3s infinite;
+        }
+        @keyframes shine {
+            0% { left: -100%; top: -100%; }
+            20% { left: 100%; top: 100%; }
+            100% { left: 100%; top: 100%; }
+        }
+        
+        .meter-fill {
+            transition: width 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="min-h-screen text-gray-800 pb-10">
+
+    <div id="app" class="max-w-4xl mx-auto p-4 sm:p-6 md:p-8 mt-4">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-5xl font-black text-teal-700 mb-3 tracking-tight">🔍 할루시네이션 탐정</h1>
+            <p class="text-gray-600 font-medium">AI가 만든 그럴듯한 거짓말(환각)을 찾아내는 연습을 해보자!</p>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="bg-white rounded-3xl shadow-2xl overflow-hidden border-4 border-teal-100">
+            
+            <!-- Progress Bar -->
+            <div id="top-progress" class="bg-gray-100 h-3 w-full">
+                <div id="progress-bar" class="bg-teal-500 h-3 transition-all duration-500 rounded-r-full" style="width: 0%;"></div>
+            </div>
+
+            <div class="p-6 md:p-10 relative">
+                
+                <!-- Stage Intro -->
+                <div id="stage-intro" class="text-center mb-8 fade-in">
+                    <span id="level-badge" class="inline-block px-5 py-2 rounded-full text-sm font-bold mb-4 bg-green-100 text-green-700 border-2 border-green-200">
+                        1단계: 기초 팩트체크
+                    </span>
+                    <h2 id="stage-title" class="text-2xl font-bold mb-2">검색으로 숫자와 명칭 확인하기</h2>
+                    <p id="stage-desc" class="text-gray-600 bg-gray-50 p-3 rounded-lg inline-block">
+                        AI가 상식적인 내용을 틀리게 말했어. 문장을 읽고 <span class="font-bold text-red-500 underline decoration-red-300">틀린 단어</span>를 클릭해봐!
+                    </p>
+                </div>
+
+                <!-- Problem Area -->
+                <div id="problem-container" class="fade-in">
+                    <!-- Q&A Box -->
+                    <div class="bg-teal-50 rounded-2xl p-6 mb-6 border-2 border-teal-100 relative shadow-inner">
+                        <div class="mb-5 flex items-start">
+                            <span class="font-black text-teal-600 text-2xl mr-3 bg-white w-10 h-10 flex items-center justify-center rounded-full shadow-sm shrink-0">Q</span>
+                            <span id="question-text" class="text-xl font-bold text-gray-800 mt-1 leading-snug">질문이 여기에 표시됩니다.</span>
+                        </div>
+                        <div class="flex items-start">
+                            <span class="font-black text-orange-500 text-2xl mr-3 bg-white w-10 h-10 flex items-center justify-center rounded-full shadow-sm shrink-0">A</span>
+                            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 flex-1 relative leading-loose">
+                                <p id="answer-text" class="text-gray-700 text-lg md:text-xl">
+                                    <!-- 단어 단위 분리 영역 -->
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Hint & Search Box -->
+                    <div id="hint-box" class="bg-indigo-50 border-2 border-indigo-200 p-5 mb-6 rounded-xl fade-in shadow-sm">
+                        <div class="flex items-center">
+                            <div class="text-3xl mr-4">📓</div>
+                            <div class="flex-1">
+                                <p class="text-indigo-800 font-bold mb-1">탐정 수첩 (팩트체크 필수!)</p>
+                                <p id="hint-text" class="text-sm text-indigo-600 mb-2">답을 고르기 전에 아래 검색 링크를 눌러 진짜 사실이 무엇인지 꼭 확인해 보자!</p>
+                                <a id="search-link" href="#" target="_blank" class="inline-flex items-center text-sm font-bold text-white bg-indigo-500 hover:bg-indigo-600 px-4 py-2 rounded-full transition transform hover:-translate-y-1 shadow-md">
+                                    🔍 네이버 검색으로 팩트체크
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Feedback Area -->
+                    <div id="feedback-area" class="hidden text-center mt-8 fade-in">
+                        <div id="feedback-icon" class="text-6xl mb-3 animate-bounce"></div>
+                        <h3 id="feedback-title" class="text-2xl font-black mb-3"></h3>
+                        <div id="feedback-desc" class="text-gray-700 mb-8 bg-white border-2 border-gray-100 shadow-md p-5 rounded-xl inline-block text-left max-w-2xl text-lg"></div>
+                        <br>
+                        <button id="next-btn" class="bg-teal-600 hover:bg-teal-700 text-white font-bold text-lg py-4 px-10 rounded-full shadow-xl transform transition hover:scale-105 active:scale-95">
+                            다음 문제로 (1/10)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Level 1 Clear Area -->
+                <div id="level-1-clear-area" class="hidden text-center py-12 fade-in">
+                    <div id="level-1-emoji" class="text-7xl mb-6">🎉</div>
+                    <h2 id="level-1-title" class="text-4xl font-black text-teal-600 mb-4 tracking-tight">1단계 CLEAR!</h2>
+                    <p id="level-1-message" class="text-xl text-gray-600 mb-10 font-medium leading-relaxed">기초 팩트체크 능력을 완벽히 익혔어!<br>보상으로 AI 리터러시 경험치가 절반 올랐다!</p>
+                    
+                    <!-- Level Gauge -->
+                    <div class="max-w-md mx-auto bg-gray-100 rounded-full p-2 mb-10 shadow-inner relative">
+                        <div class="absolute -top-8 left-0 w-full text-center font-bold text-teal-700">인공지능 리터러시 레벨 계기판</div>
+                        <div class="bg-gray-200 h-8 rounded-full overflow-hidden relative">
+                            <div id="level-gauge" class="bg-gradient-to-r from-teal-400 to-green-500 h-full w-0 meter-fill flex items-center justify-end pr-3">
+                                <span class="text-white font-bold text-sm">50% 달성!</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button id="start-level-2-btn" class="bg-purple-600 hover:bg-purple-700 text-white font-black text-xl py-4 px-10 rounded-full shadow-xl transform transition hover:scale-105 active:scale-95 border-4 border-purple-300">
+                        🔥 2단계(심화) 도전하기
+                    </button>
+                </div>
+
+                <!-- Final Result Area (Level 2 Clear) -->
+                <div id="result-area" class="hidden text-center py-10 fade-in">
+                    <h2 class="text-5xl font-black text-purple-600 mb-2 tracking-tight">MISSION COMPLETE!</h2>
+                    <h3 class="text-2xl font-bold text-gray-700 mb-8">모든 탐정 훈련을 마쳤습니다!</h3>
+                    
+                    <!-- Dynamic Badge Display -->
+                    <div id="badge-container" class="badge-shine bg-gradient-to-br border-4 rounded-3xl p-8 max-w-sm mx-auto shadow-2xl transform transition hover:scale-105 mb-8">
+                        <div id="badge-emoji" class="text-8xl mb-4 drop-shadow-lg">🏅</div>
+                        <h4 id="badge-title" class="text-2xl font-black mb-2">뱃지 타이틀</h4>
+                        <p id="badge-desc" class="font-bold">뱃지 설명</p>
+                    </div>
+
+                    <p class="text-lg text-gray-600 mb-8 max-w-md mx-auto">
+                        점수보다 중요한 것은 <strong>'의심하고 검색하는 습관'</strong>입니다. 나의 팩트체크 등급을 패들렛에 공유해보세요!
+                    </p>
+
+                    <!-- Padlet Share -->
+                    <div class="bg-purple-50 p-6 rounded-2xl max-w-md mx-auto mb-8 border border-purple-100">
+                        <p class="font-bold text-purple-800 mb-3">내 뱃지를 우리 반 패들렛에 자랑해볼까?</p>
+                        <button id="share-padlet-btn" class="w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-3 px-6 rounded-xl shadow-md flex items-center justify-center transition">
+                            <span class="mr-2">📋</span> 클립보드에 복사하고 자랑하기
+                        </button>
+                        <p class="text-xs text-purple-600 mt-3">* 버튼을 누른 후 학급 패들렛에 가서 (Ctrl+V)로 붙여넣기 하세요!</p>
+                    </div>
+
+                    <button onclick="location.reload()" class="text-gray-500 hover:text-gray-800 underline font-medium">
+                        처음부터 다시하기
+                    </button>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-10 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-full shadow-2xl transition-opacity duration-300 opacity-0 pointer-events-none z-50 font-bold">
+        ✅ 클립보드에 복사되었습니다! 패들렛에 붙여넣어주세요.
+    </div>
+
+    <script>
+        // 학생 행동 추적 변수 (팩트체크 중심)
+        let searchCount = 0; // 탐정 수첩(검색)을 누른 총 횟수
+        let searchedThisProblem = false; // 현재 문제에서 검색을 눌렀는지 여부 (중복 방지)
+        let totalMistakes = 0; // 1~2단계 전체에서 틀린 총 횟수
+        let level1Score = 0; 
+        let currentProblemMistakes = 0; 
+        let finalBadgeName = ""; 
+
+        const problems = [
+            {
+                level: 1,
+                question: "세계에서 가장 높은 산인 에베레스트의 높이는 얼마야?",
+                answerText: "세계 최고봉인 에베레스트 산의 높이는 해발 10,848m로 알려져 있습니다.",
+                wrongWords: ["10,848m로", "10,848m"],
+                correctText: "8,848m",
+                explanation: "에베레스트의 높이는 약 '8,848m'야. AI가 앞에 숫자 '1'을 잘못 붙였어. 숫자는 항상 검색으로 확인해야 해!",
+                searchUrl: "https://search.naver.com/search.naver?query=에베레스트+산+높이"
+            },
+            {
+                level: 1,
+                question: "우리나라 국보 1호는 뭐야?",
+                answerText: "대한민국의 국보 1호는 서울 종로구에 위치한 웅장한 경복궁입니다.",
+                wrongWords: ["경복궁입니다.", "경복궁"],
+                correctText: "숭례문 (남대문)",
+                explanation: "우리나라 국보 1호는 '숭례문'이야. 경복궁은 사적(제117호)이지. 유명한 문화재라도 팩트체크가 필수야.",
+                searchUrl: "https://search.naver.com/search.naver?query=대한민국+국보+1호"
+            },
+            {
+                level: 1,
+                question: "최초로 달에 발을 디딘 사람은 누구야?",
+                answerText: "1969년 아폴로 11호를 타고 최초로 달에 착륙한 인물은 마이클 콜린스입니다.",
+                wrongWords: ["마이클", "콜린스입니다.", "콜린스", "마이클 콜린스"],
+                correctText: "닐 암스트롱",
+                explanation: "최초로 달을 밟은 사람은 '닐 암스트롱'이야. 콜린스는 함께 우주에 갔지만 우주선에 남아있었어. 팩트를 교묘하게 섞었지!",
+                searchUrl: "https://search.naver.com/search.naver?query=최초로+달에+간+사람"
+            },
+            {
+                level: 1,
+                question: "피카소의 작품 '게르니카'는 어떤 전쟁을 배경으로 했어?",
+                answerText: "입체파 화가 피카소의 걸작 '게르니카'는 제2차 세계대전의 참상을 고발한 작품입니다.",
+                wrongWords: ["제2차", "세계대전의", "제2차 세계대전의", "세계대전"],
+                correctText: "스페인 내전",
+                explanation: "게르니카는 제2차 세계대전이 아니라 1937년에 일어난 '스페인 내전' 당시 게르니카 마을 폭격을 그린 거야.",
+                searchUrl: "https://search.naver.com/search.naver?query=피카소+게르니카+배경"
+            },
+            {
+                level: 1,
+                question: "올림픽 오륜기의 5가지 색깔은 무엇을 의미해?",
+                answerText: "오륜기의 파랑, 노랑, 검정, 초록, 빨강은 지구의 5대양을 상징합니다.",
+                wrongWords: ["5대양을", "5대양"],
+                correctText: "세계의 5대륙",
+                explanation: "오륜기의 고리 5개는 바다(5대양)가 아니라 '세계의 5대륙'을 상징해. 그럴듯한 설명에 속지 마!",
+                searchUrl: "https://search.naver.com/search.naver?query=올림픽+오륜기+의미"
+            },
+            {
+                level: 2,
+                question: "우리나라 지폐 5만원권에 그려진 인물은 누구야?",
+                answerText: "5만원권 지폐의 앞면에는 조선시대의 훌륭한 예술가이자 율곡 이이의 어머니인 허난설헌이 그려져 있습니다.",
+                wrongWords: ["허난설헌이", "허난설헌"],
+                correctText: "신사임당",
+                explanation: "설명(율곡 이이의 어머니, 예술가)은 신사임당에 대한 것인데, 이름만 '허난설헌'으로 엉뚱하게 결합한 심화 환각이야!",
+                searchUrl: "https://search.naver.com/search.naver?query=5만원권+인물"
+            },
+            {
+                level: 2,
+                question: "우주에 가면 사람의 키가 어떻게 변해?",
+                answerText: "우주 공간의 무중력 상태에서는 척추뼈 사이가 늘어나기 때문에, 지구에 있을 때보다 키가 약 5cm 정도 줄어들게 됩니다.",
+                wrongWords: ["줄어들게", "줄어들게 됩니다."],
+                correctText: "커지게(늘어나게) 됩니다",
+                explanation: "원인(척추가 늘어남)은 맞게 설명해놓고 결론을 '줄어든다'고 반대로 말했어. 문맥을 끝까지 읽어야 해!",
+                searchUrl: "https://search.naver.com/search.naver?query=우주에+가면+키"
+            },
+            {
+                level: 2,
+                question: "북극곰과 펭귄은 같은 곳에 살아?",
+                answerText: "북극곰은 북극에 살고 펭귄은 남극에 살지만, 겨울이 되면 펭귄이 먹이를 찾아 북극으로 이동하기도 합니다.",
+                wrongWords: ["북극으로", "이동하기도", "북극으로 이동하기도"],
+                correctText: "펭귄은 북극으로 이동하지 못함",
+                explanation: "펭귄은 따뜻한 적도 바다를 건널 수 없어 북극으로 갈 수 없어. AI가 마치 철새의 이동처럼 생태계를 지어냈어.",
+                searchUrl: "https://search.naver.com/search.naver?query=펭귄이+북극에+없는+이유"
+            },
+            {
+                level: 2,
+                question: "흥부전에서 제비가 물어다 준 박씨를 심었더니 박에서 뭐가 나왔어?",
+                answerText: "착한 흥부가 박을 타서 열어보니, 그 안에서 금은보화와 함께 심청이가 나와 흥부에게 큰 절을 올렸습니다.",
+                wrongWords: ["심청이가", "심청이", "심청이가 나와"],
+                correctText: "금은보화 (심청이는 다른 전래동화의 주인공)",
+                explanation: "한국 전래동화의 데이터를 뒤섞어버렸어! 흥부전에 '심청전'의 주인공이 등장하는 세계관 충돌 오류야.",
+                searchUrl: "https://search.naver.com/search.naver?query=흥부전+내용"
+            },
+            {
+                level: 2,
+                question: "토마토는 과일이야, 채소야?",
+                answerText: "토마토는 씨방이 발달한 열매이지만 당분이 적고 요리에 많이 쓰여서, 영양학적으로 뿌리채소로 분류됩니다.",
+                wrongWords: ["뿌리채소로", "뿌리채소"],
+                correctText: "열매채소(과채류)",
+                explanation: "채소인 것은 맞지만, 무나 당근처럼 땅속에서 자라는 '뿌리채소'가 아니야. 전문 용어를 그럴듯하게 잘못 사용했어.",
+                searchUrl: "https://search.naver.com/search.naver?query=토마토는+채소"
+            }
+        ];
+
+        let currentProblemIndex = 0;
+        let attemptCount = 0;
+
+        const levelBadge = document.getElementById('level-badge');
+        const stageTitle = document.getElementById('stage-title');
+        const stageDesc = document.getElementById('stage-desc');
+        const questionText = document.getElementById('question-text');
+        const answerText = document.getElementById('answer-text');
+        const hintBox = document.getElementById('hint-box');
+        const searchLink = document.getElementById('search-link');
+        const feedbackArea = document.getElementById('feedback-area');
+        const feedbackIcon = document.getElementById('feedback-icon');
+        const feedbackTitle = document.getElementById('feedback-title');
+        const feedbackDesc = document.getElementById('feedback-desc');
+        const nextBtn = document.getElementById('next-btn');
+        const progressBar = document.getElementById('progress-bar');
+        const problemContainer = document.getElementById('problem-container');
+        const level1ClearArea = document.getElementById('level-1-clear-area');
+        const resultArea = document.getElementById('result-area');
+        const startLevel2Btn = document.getElementById('start-level-2-btn');
+        const sharePadletBtn = document.getElementById('share-padlet-btn');
+        const levelGauge = document.getElementById('level-gauge');
+        const topProgress = document.getElementById('top-progress');
+
+        const badgeContainer = document.getElementById('badge-container');
+        const badgeEmoji = document.getElementById('badge-emoji');
+        const badgeTitle = document.getElementById('badge-title');
+        const badgeDesc = document.getElementById('badge-desc');
+
+        function init() {
+            loadProblem();
+            nextBtn.addEventListener('click', handleNext);
+            startLevel2Btn.addEventListener('click', startLevel2);
+            sharePadletBtn.addEventListener('click', copyPadletText);
+            
+            // 검색(팩트체크) 클릭 횟수 기록
+            searchLink.addEventListener('click', () => {
+                if (!searchedThisProblem) {
+                    searchCount++;
+                    searchedThisProblem = true;
+                }
+            });
+        }
+
+        function loadProblem() {
+            const problem = problems[currentProblemIndex];
+            attemptCount = 0;
+            currentProblemMistakes = 0; 
+            searchedThisProblem = false; // 새 문제마다 검색 기록 초기화
+
+            feedbackArea.classList.add('hidden');
+            hintBox.classList.remove('hidden'); 
+            
+            const progress = ((currentProblemIndex) / problems.length) * 100;
+            progressBar.style.width = `${progress}%`;
+            nextBtn.textContent = `다음 ( ${currentProblemIndex + 1} / 10 )`;
+
+            if (problem.level === 1) {
+                levelBadge.textContent = "1단계: 기초 팩트체크";
+                levelBadge.className = "inline-block px-5 py-2 rounded-full text-sm font-bold mb-4 bg-green-100 text-green-700 border-2 border-green-200";
+                stageTitle.textContent = "검색으로 숫자와 명칭 확인하기";
+                stageDesc.innerHTML = "AI가 상식적인 내용을 틀리게 말했어. 문장을 읽고 <span class='font-bold text-red-500 underline decoration-red-300'>틀린 단어</span>를 클릭해봐!";
+            } else {
+                levelBadge.textContent = "2단계: 심화 맥락/논리";
+                levelBadge.className = "inline-block px-5 py-2 rounded-full text-sm font-bold mb-4 bg-purple-100 text-purple-700 border-2 border-purple-200";
+                stageTitle.textContent = "교묘한 논리 오류 찾아내기";
+                stageDesc.innerHTML = "말이 되는 것 같지만 앞뒤가 안 맞거나 세계관이 충돌해. 자세히 읽고 <span class='font-bold text-red-500 underline decoration-red-300'>이상한 부분</span>을 클릭해!";
+            }
+
+            questionText.textContent = problem.question;
+            searchLink.href = problem.searchUrl;
+            
+            const words = problem.answerText.split(' ');
+            answerText.innerHTML = '';
+            words.forEach((word) => {
+                const span = document.createElement('span');
+                span.textContent = word + ' ';
+                span.className = 'word-clickable';
+                span.onclick = () => handleWordClick(span, word, problem);
+                answerText.appendChild(span);
+            });
+        }
+
+        function handleWordClick(element, clickedWord, problem) {
+            if (!feedbackArea.classList.contains('hidden') && feedbackTitle.textContent.includes('정답')) return;
+
+            document.querySelectorAll('.word-clickable').forEach(el => el.classList.remove('selected-word'));
+            element.classList.add('selected-word');
+
+            const cleanClicked = clickedWord.replace(/[.,!?()]/g, '');
+            
+            let isCorrect = false;
+            for(let wrongWord of problem.wrongWords) {
+                if(clickedWord.includes(wrongWord) || wrongWord.includes(cleanClicked)) {
+                    isCorrect = true;
+                    break;
+                }
+            }
+
+            if (isCorrect) {
+                showSuccess(element, problem);
+            } else {
+                showFail(problem);
+            }
+        }
+
+        function showSuccess(element, problem) {
+            if (currentProblemMistakes === 0) {
+                if (currentProblemIndex < 5) level1Score++;
+            }
+
+            element.classList.remove('selected-word', 'word-clickable');
+            element.classList.add('highlight-correct');
+            
+            feedbackIcon.textContent = "🎯";
+            feedbackTitle.textContent = "정답! 환각을 정확히 찾아냈어!";
+            feedbackTitle.className = "text-2xl font-black mb-3 text-green-600";
+            
+            feedbackDesc.innerHTML = `
+                <div class="mb-2"><span class="bg-red-100 text-red-800 font-bold px-2 py-1 rounded text-sm mr-2">거짓말</span> ${problem.wrongWords[0]}</div>
+                <div class="mb-4"><span class="bg-blue-100 text-blue-800 font-bold px-2 py-1 rounded text-sm mr-2">진짜사실</span> ${problem.correctText}</div>
+                <div class="text-gray-700 leading-relaxed border-t pt-3">${problem.explanation}</div>
+            `;
+
+            feedbackArea.classList.remove('hidden');
+            hintBox.classList.add('hidden');
+            
+            confetti({
+                particleCount: 50,
+                spread: 60,
+                origin: { y: 0.8 },
+                colors: ['#2dd4bf', '#fde047', '#a78bfa']
+            });
+        }
+
+        function showFail(problem) {
+            totalMistakes++; // 전체 오답 수 증가
+            currentProblemMistakes++; 
+            attemptCount++;
+            
+            feedbackIcon.textContent = "🤔";
+            feedbackTitle.textContent = "앗, 그 부분은 맞는 말 같은데?";
+            feedbackTitle.className = "text-2xl font-black mb-3 text-orange-500";
+            feedbackDesc.innerHTML = "다시 한번 천천히 읽어봐. 아직 검색을 안 해봤다면 위에 있는 <strong class='text-indigo-600'>탐정 수첩</strong> 버튼을 눌러서 사실을 확인해 보는 게 어때?";
+            
+            feedbackArea.classList.remove('hidden');
+        }
+
+        function handleNext() {
+            currentProblemIndex++;
+            
+            if (currentProblemIndex === 5) {
+                showLevel1Clear();
+            } else if (currentProblemIndex === 10) {
+                showFinalResult();
+            } else {
+                problemContainer.classList.remove('fade-in');
+                void problemContainer.offsetWidth; 
+                problemContainer.classList.add('fade-in');
+                loadProblem();
+            }
+        }
+
+        function showLevel1Clear() {
+            document.getElementById('stage-intro').classList.add('hidden');
+            problemContainer.classList.add('hidden');
+            topProgress.classList.add('hidden'); 
+            level1ClearArea.classList.remove('hidden');
+
+            const title = document.getElementById('level-1-title');
+            const message = document.getElementById('level-1-message');
+            const emoji = document.getElementById('level-1-emoji');
+
+            if (level1Score === 5) {
+                emoji.textContent = "🎉";
+                title.textContent = "1단계 CLEAR!";
+                title.className = "text-4xl font-black text-teal-600 mb-4 tracking-tight";
+                message.innerHTML = `5문제를 모두 완벽하게 맞췄어!<br>기초 팩트체크 능력을 완벽히 익혔네!<br>보상으로 AI 리터러시 경험치가 절반 올랐다!<br><br>
+                <span class="bg-indigo-100 text-indigo-800 px-5 py-3 rounded-xl inline-block font-bold mt-2 shadow-sm border border-indigo-200">
+                    💡 2단계에서도 방심은 금물! 반드시 '탐정 수첩(팩트체크)'을 확인하고 문제를 푸세요!
+                </span>`;
+                fireConfetti();
+            } else {
+                const wrongCount = 5 - level1Score;
+                emoji.textContent = "👏";
+                title.textContent = "1단계 완료!";
+                title.className = "text-4xl font-black text-orange-500 mb-4 tracking-tight";
+                message.innerHTML = `맞춘 문제: <span class="text-green-600 font-bold">${level1Score}개</span> / 틀린 문제: <span class="text-red-500 font-bold">${wrongCount}개</span><br><br>
+                <span class="bg-indigo-100 text-indigo-800 px-5 py-3 rounded-xl inline-block font-bold mt-2 shadow-sm border border-indigo-200">
+                    💡 틀린 문제를 줄이려면 반드시 '탐정 수첩(팩트체크)'을 확인하고 문제를 푸세요!
+                </span>`;
+            }
+            
+            setTimeout(() => {
+                levelGauge.style.width = '50%';
+            }, 500);
+        }
+
+        function startLevel2() {
+            level1ClearArea.classList.add('hidden');
+            document.getElementById('stage-intro').classList.remove('hidden');
+            problemContainer.classList.remove('hidden');
+            topProgress.classList.remove('hidden'); 
+            loadProblem();
+        }
+
+        function showFinalResult() {
+            document.getElementById('stage-intro').classList.add('hidden');
+            problemContainer.classList.add('hidden');
+            topProgress.classList.add('hidden');
+            resultArea.classList.remove('hidden');
+
+            setFinalBadge();
+
+            let duration = 3 * 1000;
+            let end = Date.now() + duration;
+
+            (function frame() {
+                confetti({ particleCount: 5, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#a855f7', '#fcd34d', '#ec4899'] });
+                confetti({ particleCount: 5, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#a855f7', '#fcd34d', '#ec4899'] });
+                if (Date.now() < end) requestAnimationFrame(frame);
+            }());
+        }
+
+        // [핵심] 팩트체크 횟수 중심의 새로운 뱃지 로직
+        function setFinalBadge() {
+            badgeContainer.className = "badge-shine bg-gradient-to-br border-4 rounded-3xl p-8 max-w-sm mx-auto shadow-2xl transform transition hover:scale-105 mb-8";
+            badgeTitle.className = "text-2xl font-black mb-2";
+            badgeDesc.className = "font-bold";
+
+            if (searchCount >= 7) {
+                // S급: 거의 모든 문제를 팩트체크함 (오답 여부보다 검색 시도를 높게 평가)
+                finalBadgeName = "🏆 [S급] 팩트체크 마스터";
+                badgeEmoji.textContent = "🏆";
+                badgeTitle.textContent = "팩트체크 마스터 (S급)";
+                badgeTitle.classList.add("text-yellow-900");
+                badgeDesc.innerHTML = `총 <span class="text-red-600">${searchCount}번</span> 검색!<br>가장 완벽한 탐정입니다. 아는 것도 반드시 검색해서 확인하는 최고의 팩트체킹 습관을 가졌습니다.`;
+                badgeDesc.classList.add("text-yellow-800");
+                badgeContainer.classList.add("from-yellow-300", "to-yellow-500", "border-yellow-200");
+
+            } else if (searchCount >= 3) {
+                // A급: 종종 팩트체크를 활용함
+                finalBadgeName = "🏅 [A급] 집념의 수사관";
+                badgeEmoji.textContent = "🏅";
+                badgeTitle.textContent = "집념의 수사관 (A급)";
+                badgeTitle.classList.add("text-blue-900");
+                badgeDesc.innerHTML = `총 <span class="text-red-600">${searchCount}번</span> 검색!<br>훌륭합니다. 의심스러운 부분은 검색하는 좋은 습관이 생기기 시작했네요.`;
+                badgeDesc.classList.add("text-blue-800");
+                badgeContainer.classList.add("from-blue-200", "to-blue-400", "border-blue-300");
+
+            } else {
+                if (totalMistakes <= 2) {
+                    // B급: 검색은 안 했지만 운 좋게 많이 맞춘 경우 (위험한 직감)
+                    finalBadgeName = "🍀 [B급] 아슬아슬 직감 탐정";
+                    badgeEmoji.textContent = "🍀";
+                    badgeTitle.textContent = "아슬아슬 직감 탐정 (B급)";
+                    badgeTitle.classList.add("text-orange-900");
+                    badgeDesc.innerHTML = `검색 <span class="text-red-600">${searchCount}번</span>. 점수는 높지만 직감에만 의존하는 건 매우 위험해요! AI의 거짓말을 피하려면 다음엔 반드시 검색을 하세요.`;
+                    badgeDesc.classList.add("text-orange-800");
+                    badgeContainer.classList.add("from-orange-200", "to-orange-400", "border-orange-300");
+                } else {
+                    // C급: 검색도 안 하고 많이 틀린 경우 (팩트체크 필요)
+                    finalBadgeName = "🐣 [C급] 초보 훈련병";
+                    badgeEmoji.textContent = "🐣";
+                    badgeTitle.textContent = "초보 훈련병 (C급)";
+                    badgeTitle.classList.add("text-gray-800");
+                    badgeDesc.innerHTML = `검색 <span class="text-red-600">${searchCount}번</span>. AI의 그럴듯한 거짓말에 깜빡 속았네요! AI를 이기려면 '팩트체크'라는 무기가 꼭 필요하답니다.`;
+                    badgeDesc.classList.add("text-gray-700");
+                    badgeContainer.classList.add("from-gray-200", "to-gray-300", "border-gray-300");
+                }
+            }
+        }
+
+        function copyPadletText() {
+            const textToCopy = `저는 할루시네이션 탐정 교실에서 ${finalBadgeName}를 획득했습니다! (총 ${searchCount}회 팩트체크 진행) AI의 거짓말에 속지 않고 스스로 검증할 수 있어요. 🕵️‍♂️✨`;
+            
+            navigator.clipboard.writeText(textToCopy).then(() => {
+                showToast("✅ 학급 패들렛으로 이동해 붙여넣기(Ctrl+V) 하세요.");
+            }).catch(err => {
+                const textArea = document.createElement("textarea");
+                textArea.value = textToCopy;
+                document.body.appendChild(textArea);
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    showToast("✅ 복사되었습니다! 패들렛에 붙여넣어주세요.");
+                } catch (err) {
+                    showToast("복사에 실패했습니다. 브라우저 설정을 확인해주세요.");
+                }
+                document.body.removeChild(textArea);
+            });
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none');
+            }, 3000);
+        }
+
+        function fireConfetti() {
+            confetti({ particleCount: 150, spread: 100, origin: { y: 0.6 } });
+        }
+
+        window.onload = init;
+
+    </script>
+</body>
+</html>
